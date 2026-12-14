@@ -1,0 +1,40 @@
+const { chromium }=require('playwright');
+const {pathToFileURL}=require('url');
+const {resolve}=require('path');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME,args:['--enable-unsafe-swiftshader']});
+ try{
+   const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844},deviceScaleFactor:1.25,reducedMotion:'reduce'});
+   const errors=[];
+   page.on('pageerror',e=>errors.push(String(e)));
+   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+   await page.goto(pathToFileURL(resolve(__dirname,'../南极探境.html')).href);
+   await page.waitForSelector('html.ready');
+   const touch=await page.context().newCDPSession(page);
+   const fingers=(type,...points)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))});
+   const crop={x:18,y:460,width:350,height:200};
+   const before=await page.screenshot({clip:crop});
+   await fingers('touchStart',[145,435],[245,435]);
+   await fingers('touchMove',[124,435],[266,435]);
+   await fingers('touchMove',[101,435],[289,435]);
+   await fingers('touchEnd');
+   await page.waitForSelector('#restore:not([hidden])');
+   await page.waitForTimeout(220);
+   const after=await page.screenshot({clip:crop});
+   assert(!before.equals(after));
+   await page.locator('#restore').tap();
+   await fingers('touchStart',[180,405]);
+   await fingers('touchMove',[114,396]);
+   await fingers('touchEnd');
+   await page.waitForSelector('#restore:not([hidden])');
+   await page.locator('#open').tap();
+   await page.locator('nav button').last().tap();
+   assert.equal(await page.locator('h2').textContent(),'南极光');
+   await page.locator('#snap').tap();
+   await page.locator('#leavePhoto').tap();
+   assert(await page.locator('.photo').isHidden());
+   assert.deepEqual(errors,[]);
+   console.log('Mobile Chromium passed: two-finger pinch changes rendered pixels, drag, reset, chapter menu, photo mode.');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
